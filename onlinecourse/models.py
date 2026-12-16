@@ -105,11 +105,18 @@ class Enrollment(models.Model):
 # Exam Question model
 class Question(models.Model):
     course = models.ForeignKey(Course, on_delete=models.CASCADE)
-    content = models.TextField()
+    question_text = models.TextField()
     grade = models.IntegerField(default=0)
 
     def __str__(self):
-        return self.content
+        return self.question_text
+
+    def is_get_score(self, selected_ids):
+        correct_ids = set(
+            self.choice_set.filter(is_correct=True)
+            .values_list('id', flat=True)
+        )
+        return bool(correct_ids) and correct_ids == set(selected_ids)
 
 
 # Exam Choice model
@@ -118,11 +125,11 @@ class Choice(models.Model):
         Question,
         on_delete=models.CASCADE
     )
-    content = models.TextField()
+    choice_text = models.TextField()
     is_correct = models.BooleanField(default=False)
 
     def __str__(self):
-        return self.content
+        return self.choice_text
 
 
 # Exam Submission model

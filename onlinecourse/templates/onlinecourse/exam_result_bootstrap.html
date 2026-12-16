@@ -53,19 +53,19 @@
             {% for result in question_results %}
     <div class="card mt-2">
         <div class="card-body">
-            <h5>{{ result.question.content }}</h5>
+            <h5>{{ result.question.question_text }}</h5>
 
             <p>
                 Your answer:
                 {% if result.selected_choice %}
-                    {{ result.selected_choice.content }}
+                    {{ result.selected_choice.choice_text }}
                 {% else %}
                     Not answered
                 {% endif %}
             </p>
 
             <p>
-                Correct answer: {{ result.correct_choice.content }}
+                Correct answer: {{ result.correct_choice.choice_text }}
             </p>
 
             {% if result.is_correct %}

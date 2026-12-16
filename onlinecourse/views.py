@@ -235,10 +235,11 @@ def show_exam_result(request, course_id, submission_id):
             is_correct=True
         ).first()
 
-        is_correct = (
-            selected_choice is not None
-            and selected_choice.is_correct
-        )
+        selected_ids = selected_choices.filter(
+            question=question
+        ).values_list('id', flat=True)
+
+        is_correct = question.is_get_score(selected_ids)
 
         if is_correct:
             earned_grade += question.grade

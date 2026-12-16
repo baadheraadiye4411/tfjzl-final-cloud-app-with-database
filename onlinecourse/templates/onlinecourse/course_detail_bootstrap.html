@@ -60,7 +60,7 @@
                 {% csrf_token %}
                 {% for question in questions %}
                     <div class="mb-4">
-                        <h5>{{ question.content }}</h5>
+                        <h5>{{ question.question_text }}</h5>
                         {% for choice in question.choice_set.all %}
                             <div class="form-check">
                                 <input
@@ -71,7 +71,7 @@
                                     id="choice_{{ choice.id }}"
                                 >
                                 <label class="form-check-label" for="choice_{{ choice.id }}">
-                                    {{ choice.content }}
+                                    {{ choice.choice_text }}
                                 </label>
                             </div>
                         {% endfor %}
