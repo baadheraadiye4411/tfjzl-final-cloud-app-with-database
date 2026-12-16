@@ -1,7 +1,10 @@
 from django.shortcuts import render
-from django.http import HttpResponseRedirect
+#from django.http import HttpResponseRedirect
 # <HINT> Import any new Models here
-from .models import Course, Enrollment
+from django.http import HttpResponseRedirect, HttpResponseBadRequest
+from django.contrib.auth.decorators import login_required
+from .models import Course, Enrollment, Question, Choice, Submission
+#from .models import Course, Enrollment
 from django.contrib.auth.models import User
 from django.shortcuts import get_object_or_404, render, redirect
 from django.urls import reverse
@@ -84,10 +87,31 @@ class CourseListView(generic.ListView):
         return courses
 
 
+#class CourseDetailView(generic.DetailView):
+ #   model = Course
+  #  template_name = 'onlinecourse/course_detail_bootstrap.html'
 class CourseDetailView(generic.DetailView):
     model = Course
     template_name = 'onlinecourse/course_detail_bootstrap.html'
 
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        course = self.object
+        user = self.request.user
+
+        context['is_enrolled'] = (
+            user.is_authenticated
+            and Enrollment.objects.filter(
+                user=user,
+                course=course
+            ).exists()
+        )
+
+        context['questions'] = Question.objects.filter(
+            course=course
+        ).prefetch_related('choice_set')
+
+        return context
 
 def enroll(request, course_id):
     course = get_object_or_404(Course, pk=course_id)
@@ -114,14 +138,14 @@ def enroll(request, course_id):
 
 
 # An example method to collect the selected choices from the exam form from the request object
-def extract_answers(request):
-   submitted_anwsers = []
-   for key in request.POST:
-       if key.startswith('choice'):
-           value = request.POST[key]
-           choice_id = int(value)
-           submitted_anwsers.append(choice_id)
-   return submitted_anwsers
+#def extract_answers(request):
+ #  submitted_anwsers = []
+  # for key in request.POST:
+   #    if key.startswith('choice'):
+    #       value = request.POST[key]
+     #      choice_id = int(value)
+      #     submitted_anwsers.append(choice_id)
+   #return submitted_anwsers
 
 
 # <HINT> Create an exam result view to check if learner passed exam and show their question results and result for each question,
@@ -134,3 +158,115 @@ def extract_answers(request):
 
 
 
+@login_required(login_url='onlinecourse:login')
+def submit(request, course_id):
+
+    if request.method != 'POST':
+        return HttpResponseBadRequest("Invalid request method.")
+
+    course = get_object_or_404(Course, pk=course_id)
+
+    enrollment = get_object_or_404(
+        Enrollment,
+        user=request.user,
+        course=course
+    )
+
+    questions = Question.objects.filter(course=course)
+    question_ids = set(questions.values_list('id', flat=True))
+
+    selected_choices = []
+
+    for key in request.POST:
+        if key.startswith('choice_'):
+
+            question_id = int(key.replace('choice_', '', 1))
+            choice_id = int(request.POST[key])
+
+            if question_id not in question_ids:
+                return HttpResponseBadRequest("Invalid question.")
+
+            choice = get_object_or_404(
+                Choice,
+                pk=choice_id,
+                question_id=question_id
+            )
+
+            selected_choices.append(choice)
+
+    submission = Submission.objects.create(
+        enrollment=enrollment
+    )
+
+    submission.choices.set(selected_choices)
+
+    return redirect(
+        'onlinecourse:show_exam_result',
+        course_id=course.id,
+        submission_id=submission.id
+    )
+@login_required(login_url='onlinecourse:login')
+def show_exam_result(request, course_id, submission_id):
+
+    course = get_object_or_404(Course, pk=course_id)
+
+    submission = get_object_or_404(
+        Submission,
+        pk=submission_id,
+        enrollment__user=request.user,
+        enrollment__course=course
+    )
+
+    selected_choices = submission.choices.all()
+
+    earned_grade = 0
+    total_grade = 0
+    question_results = []
+
+    for question in Question.objects.filter(course=course):
+
+        total_grade += question.grade
+
+        selected_choice = selected_choices.filter(
+            question=question
+        ).first()
+
+        correct_choice = question.choice_set.filter(
+            is_correct=True
+        ).first()
+
+        is_correct = (
+            selected_choice is not None
+            and selected_choice.is_correct
+        )
+
+        if is_correct:
+            earned_grade += question.grade
+
+        question_results.append({
+            'question': question,
+            'selected_choice': selected_choice,
+            'correct_choice': correct_choice,
+            'is_correct': is_correct,
+            'grade': question.grade,
+        })
+
+    if total_grade > 0:
+        grade = round((earned_grade / total_grade) * 100)
+    else:
+        grade = 0
+
+    context = {
+        'course': course,
+        'submission': submission,
+        'question_results': question_results,
+        'grade': grade,
+        'earned_grade': earned_grade,
+        'total_grade': total_grade,
+    }
+
+    return render(
+        request,
+        'onlinecourse/exam_result_bootstrap.html',
+        context
+    )
